@@ -295,9 +295,9 @@ autoload -Uz _uv
 # Source: CONFIGURATION.md (Response timing) via ctx7 docs fetch.
 zstyle ':autocomplete:*' min-input 1
 zstyle ':autocomplete:*' delay 0
-# Thousands-scale cutoff (D-16, researcher pick): screen-fit binds anyway;
-# (MORE) marker is automatic on partial lists.
-zstyle -e ':autocomplete:*:*' list-lines 'reply=( 300 )'
+# Real-time preview: ~6 match rows; columns fill terminal width (columns-first).
+# Budget = 6 rows + "commands" heading + blank line + (MORE) = 9 total lines.
+zstyle ':autocomplete:*:*' list-lines 9
 # Key-ownership ladder (highest first — new clashes resolve downward):
 #   1. autocomplete: Tab/menu (Tab ALWAYS menu-select, never ghost-accept)
 #   2. autosuggestions: ghost-accept (Right-arrow, vicmd-l, Ctrl+Space, Ctrl+_)
@@ -352,6 +352,10 @@ _fix_zasync_once() {
 }
 add-zsh-hook precmd _fix_zasync_once
 
+# Ctrl+L accepts the highlighted entry in fzf (fzf's default is clear-screen);
+# Enter keeps working. Read by both the native and legacy Ctrl+R widgets.
+export FZF_CTRL_R_OPTS="--bind 'ctrl-l:accept'"
+
 # -----------------------------------------------------------------------------
 # FZF DEGRADATION LADDER (best-effort, never breaks autocomplete)
 # -----------------------------------------------------------------------------
@@ -391,6 +395,28 @@ bindkey '^I' menu-select
 # Upstream README recipe: Tab enters AND moves inside the menu (menuselect wins per D-32).
 # With ghost + menu both visible, menuselect keymap wins so Right-arrow/Tab navigate, never ghost-accept.
 bindkey -M menuselect '^I' menu-complete
+
+# -----------------------------------------------------------------------------
+# FZF HISTORY AS DEFAULT HISTORY SEARCH
+# -----------------------------------------------------------------------------
+# Why: marlonrichert/zsh-autocomplete stays loaded for real-time type-ahead
+# completion only; its history keys are rebound to fzf's picker, which shows
+# the full match list with a live n/N counter. Guard leaves autocomplete's
+# history keys as fallback when fzf is absent.
+if zle -l 2>/dev/null | grep -q fzf-history-widget; then
+    # vi normal mode: k/j open the picker.
+    bindkey -M vicmd 'k' fzf-history-widget
+    bindkey -M vicmd 'j' fzf-history-widget
+    # Arrows in both modes: xterm (^[[A/^[[B) and application (^[OA/^[OB).
+    for _key in '^[[A' '^[OA' '^[[B' '^[OB'; do
+        bindkey -M viins "$_key" fzf-history-widget
+        bindkey -M vicmd "$_key" fzf-history-widget
+    done
+    unset _key
+    # '/' in vicmd is autocomplete's incremental-history wrapper (it sets the
+    # history context); point it at fzf too.
+    bindkey -M vicmd '/' fzf-history-widget
+fi
 
 # -----------------------------------------------------------------------------
 # FINALIZATION (intentionally empty)
